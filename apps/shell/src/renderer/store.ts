@@ -366,11 +366,11 @@ async function runExport(
 ): Promise<void> {
   if (get().exporting) return;
   set({ exporting: true, exportResult: null });
-  get().showNotice("writing sidecars…");
+  get().showNotice("writing XMP…");
   try {
     const r = await window.photocull.exportXmp(onlyPicked, ids);
     get().showNotice(
-      r.failed > 0 ? `wrote ${r.written}, failed ${r.failed}` : `wrote ${r.written} sidecar${r.written === 1 ? "" : "s"}`,
+      r.failed > 0 ? `wrote ${r.written}, failed ${r.failed}` : `wrote XMP for ${r.written} photo${r.written === 1 ? "" : "s"}`,
     );
     set({ exportResult: r });
     if (r.failed === 0) {

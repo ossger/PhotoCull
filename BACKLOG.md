@@ -42,6 +42,9 @@ Good first issues for new contributors (also listed in `CONTRIBUTING.md`):
 
 ## Done
 
+- 2026-11-28: **Adobe-readable XMP.** `<name>.xmp` sidecars merged into
+  Adobe's own, crops converted to Adobe's un-rotated frame, and XMP embedded in
+  standalone JPEGs (found on a real portrait shoot).
 - 2026-10-09: **0.4.1 public beta prepared**: Intel (x64) macOS build signed and
   notarized (closes #1), real app icon, Beta labelling, and the shell lint gate
   now runs (closes #3).

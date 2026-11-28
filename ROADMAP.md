@@ -42,6 +42,8 @@ which also lists good first issues.
 
 - **Local-first.** The core cull runs offline on your machine. Anything that
   touches the cloud is optional and opt-in.
-- **Your originals are never modified.** Decisions go to XMP sidecars and a
-  small per-shoot database.
+- **Your pictures are never re-encoded.** Decisions go to a small per-shoot
+  database, and on Export to XMP: a sidecar next to each raw, or the metadata
+  block of a standalone JPEG (Adobe reads nothing else for JPEGs). Image data
+  is never touched.
 - **Open source.** The app's source stays public under the MIT license.

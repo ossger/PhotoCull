@@ -16,7 +16,7 @@ export function ExportToast() {
   let title: string;
   if (result.error) title = `Export failed: ${result.error}`;
   else if (result.failed > 0) title = `Wrote ${n}, failed ${result.failed}`;
-  else title = `Wrote ${n} XMP sidecar${n === 1 ? "" : "s"}`;
+  else title = `Wrote XMP for ${n} photo${n === 1 ? "" : "s"}`;
 
   return (
     <div

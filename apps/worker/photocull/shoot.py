@@ -318,7 +318,7 @@ class Shoot:
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = self.conn.execute(
             f"""
-            SELECT rel_path, pick, stars, color_label, score_overall,
+            SELECT rel_path, pick, stars, color_label, score_overall, orientation,
                    crop_left, crop_top, crop_right, crop_bottom
             FROM image
             {where}
@@ -343,6 +343,7 @@ class Shoot:
                     color_label=r["color_label"],
                     score_overall=r["score_overall"],
                     crop=crop,
+                    orientation=r["orientation"],
                 )
             )
         result = xmp_export.write_sidecars(fields)

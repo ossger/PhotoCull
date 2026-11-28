@@ -2,6 +2,27 @@
 
 All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …).
 
+## Unreleased
+
+- **Fixed: crops, picks and ratings didn't reach Lightroom or Camera Raw.**
+  - Sidecars were named `IMG_0001.CR3.xmp`, a name Adobe never reads. They are now
+    `IMG_0001.xmp`.
+  - If Adobe already wrote that file, PhotoCull updates it in place and keeps
+    Adobe's develop settings. Without a PhotoCull crop, Adobe's own crop is left
+    alone.
+  - A new sidecar now holds only PhotoCull's tags; before, the camera's whole
+    metadata block was copied in with them. Old `*.CR3.xmp` files can be
+    deleted.
+- **Fixed: crops came out wrong on rotated (portrait) photos.** PhotoCull
+  records a crop on the photo as you see it, but Adobe measures it on the
+  un-rotated stored image. Export now converts between the two for all eight
+  EXIF orientations. Checked against Camera Raw on a portrait CR3.
+- **Changed: standalone JPEGs get their XMP embedded.** Adobe ignores sidecars
+  for JPEGs, so a JPEG with no raw beside it now carries its XMP inside the
+  file. Only the metadata block is rewritten: the image data is unchanged, and a
+  test checks the pixel hash before and after. A JPEG next to its raw is still
+  left alone, as Lightroom treats it as the raw's sidecar.
+
 ## 0.4.1 — 2026-10-09 (first public beta)
 
 PhotoCull is now labelled **Beta**: the window title and About box say so, and

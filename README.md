@@ -22,8 +22,13 @@ A cross-platform desktop culling app for photographers. Inspired by Narrative Se
   (or zoom-synced), seeded with the next four frames automatically.
 - **Filmstrip** — resizable, or popped out into its own window.
 - **Crop** — aspect presets, defaulting to the original ratio.
-- **Export** — picks, stars, color labels, and crops written as **XMP sidecars**
-  that Lightroom and Capture One read. Your originals are never modified.
+- **Export** — picks, stars, color labels, and crops written as **XMP** that
+  Lightroom, Camera Raw and Capture One read. Raw files are never modified:
+  each gets a `<name>.xmp` sidecar (an existing Adobe sidecar is updated in
+  place, keeping its edits). A JPEG with no raw beside it gets the XMP embedded
+  in the file, because Adobe reads only embedded XMP for JPEGs; only the
+  metadata block is rewritten, never the image data. Nothing is written until
+  you press Export.
 - **Star stacking** — finds tripod star sequences, recommends which frames to
   leave out (cloud, soft, trailed, bright sky), and stacks the rest into a
   16-bit TIFF with the sky aligned and the landscape kept sharp.
