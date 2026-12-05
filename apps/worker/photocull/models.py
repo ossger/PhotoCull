@@ -30,7 +30,12 @@ YUNET_FACE_DETECTOR_URL = (
 
 # Pin a known-good ExifTool version. Bump as needed.
 EXIFTOOL_VERSION = "13.59"
-EXIFTOOL_WIN_URL = f"https://exiftool.org/exiftool-{EXIFTOOL_VERSION}_64.zip"
+# exiftool.org hosts only the current release; a pinned older one moves to
+# SourceForge, so try that first (same order as packaging/build-worker.ps1).
+EXIFTOOL_WIN_URLS = (
+    f"https://sourceforge.net/projects/exiftool/files/exiftool-{EXIFTOOL_VERSION}_64.zip/download",
+    f"https://exiftool.org/exiftool-{EXIFTOOL_VERSION}_64.zip",
+)
 
 
 def cache_dir() -> Path:
@@ -142,12 +147,24 @@ def _download_exiftool_windows() -> Path:
 
     log.info("downloading exiftool %s for Windows", EXIFTOOL_VERSION)
     zip_partial = bin_dir / f"exiftool-{EXIFTOOL_VERSION}.zip.partial"
-    with urllib.request.urlopen(EXIFTOOL_WIN_URL, timeout=120) as resp, open(zip_partial, "wb") as f:
-        while True:
-            chunk = resp.read(64 * 1024)
-            if not chunk:
-                break
-            f.write(chunk)
+    errors: list[str] = []
+    for url in EXIFTOOL_WIN_URLS:
+        try:
+            with urllib.request.urlopen(url, timeout=120) as resp, open(zip_partial, "wb") as f:
+                while True:
+                    chunk = resp.read(64 * 1024)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+        except OSError as exc:  # URLError/HTTPError are OSError subclasses
+            errors.append(f"{url}: {exc}")
+            continue
+        if zipfile.is_zipfile(zip_partial):
+            break
+        errors.append(f"{url}: not a zip (got an HTML page?)")
+    else:
+        zip_partial.unlink(missing_ok=True)
+        raise RuntimeError("could not download exiftool: " + "; ".join(errors))
     with zipfile.ZipFile(zip_partial) as zf:
         zf.extractall(bin_dir)
     zip_partial.unlink(missing_ok=True)
