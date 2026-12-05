@@ -31,18 +31,28 @@ const { execFileSync } = require("node:child_process");
 
 const DEFAULT_PROFILE = "photocull-notary";
 
-// notarytool stores its profiles as generic keychain items under this service.
-// Probing without `-w` checks existence without reading (or prompting for)
-// the secret itself.
-function keychainProfileExists(name) {
+// notarytool stores a profile as a generic keychain item, in one of two
+// layouts depending on the Xcode version that wrote it: older releases use
+// service `com.apple.gke.notary.tool` with the profile name as the account;
+// current ones use the profile name as the service (account = the Apple ID).
+// A profile re-stored after an Apple agreement renewal (2026-12-05) came back
+// in the newer layout, and a probe that knew only the older one skipped
+// notarization silently. Probing without `-w` checks existence without
+// reading (or prompting for) the secret itself.
+function keychainItemExists(args) {
   try {
-    execFileSync("security", ["find-generic-password", "-s", "com.apple.gke.notary.tool", "-a", name], {
-      stdio: "ignore",
-    });
+    execFileSync("security", ["find-generic-password", ...args], { stdio: "ignore" });
     return true;
   } catch {
     return false;
   }
+}
+
+function keychainProfileExists(name) {
+  return (
+    keychainItemExists(["-s", "com.apple.gke.notary.tool", "-a", name]) ||
+    keychainItemExists(["-s", name])
+  );
 }
 
 // Returns the notarytool authentication arguments, or null when no
