@@ -10,7 +10,8 @@ code. The app is a **public beta (0.4.x)**: RAW pipeline, scenes, scoring incl. 
 (cloud vision, CLIP scenes) is still open (see Conventions below).
 
 > Runtime: **macOS** (arm64 and x64, signed and notarized, shipped since 0.4.1 per
-> `CHANGELOG.md`); the **Windows** build is pending. Node >= 20, Python 3.11+. XMP
+> `CHANGELOG.md`); **Windows** x64 since 0.4.2, built by GitHub Actions
+> (`.github/workflows/windows-release.yml`), unsigned. Node >= 20, Python 3.11+. XMP
 > export shells out to **exiftool**: `brew install exiftool` on macOS, bundled/downloaded
 > on Windows.
 
@@ -109,7 +110,7 @@ crop rect — these are what XMP export writes out.
 - **Local-first.** Scoring runs offline by default. Cloud vision / API scoring
   (roadmap Phase 4) must stay **optional and opt-in** — never a hard dependency
   for the core cull.
-- **Cross-platform.** macOS (arm64, x64) has shipped and Windows is pending; keep
+- **Cross-platform.** macOS (arm64, x64) and Windows (x64) ship; keep
   both working (path handling, the `resolvePython` / packaged-sidecar paths).
   Don't break the packaged PyInstaller path in `sidecar.ts`.
 - **Worker stays a clean package** (`photocull`) with tests; keep heavy

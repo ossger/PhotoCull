@@ -2,12 +2,13 @@
 
 A cross-platform desktop culling app for photographers. Inspired by Narrative Select: groups a shoot into **scenes**, scores each frame for **focus, eyes-open, exposure, and aesthetic**, then exports picks as **XMP sidecars** that Lightroom / Capture One pick up.
 
-**Download:** signed, notarized macOS builds (Apple Silicon and Intel) at
-**[photocull.infrarg.com](https://photocull.infrarg.com)** (Windows build coming). Or build it from source — see [Dev setup](#dev-setup).
+**Download:** signed, notarized macOS builds (Apple Silicon and Intel) and a
+Windows (x64) installer, not yet code-signed, at
+**[photocull.infrarg.com](https://photocull.infrarg.com)**. Or build it from source — see [Dev setup](#dev-setup).
 
 > Status: **public beta** (0.4.x), actively developed. RAW pipeline, scene grouping, local scoring
 > (focus / eyes / exposure / aesthetic / faces), compare, crop, and XMP export
-> all work. Ships for **macOS** today (Windows build in progress). Everything runs **locally** — no
+> all work. Ships for **macOS** and **Windows** (x64). Everything runs **locally** — no
 > account, no upload, your photos never leave your machine.
 
 ![PhotoCull's loupe view: the scene list on the left, the selected frame with its focus, exposure, and aesthetic scores, and a filmstrip ranked by score with picks and rejects marked](docs/screenshots/loupe.jpg)
@@ -202,9 +203,9 @@ shoot, it is closed first.
 ## Roadmap
 
 Done so far: the walking skeleton, scene grouping and scoring, the RAW
-pipeline, face/eye detection, XMP export, a local aesthetic heuristic, and star
-stacking. Next up: the Windows build, optional, opt-in cloud vision scoring,
-and CLIP smart scenes.
+pipeline, face/eye detection, XMP export, a local aesthetic heuristic, star
+stacking, and the Windows build. Next up: a signed Windows installer,
+optional, opt-in cloud vision scoring, and CLIP smart scenes.
 
 [`ROADMAP.md`](ROADMAP.md) has the full picture. [`BACKLOG.md`](BACKLOG.md) is
 the detailed working list, and the

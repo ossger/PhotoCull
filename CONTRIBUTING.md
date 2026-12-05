@@ -58,7 +58,7 @@ packaging/     per-OS build scripts (see packaging/README.md)
   `src/shared/types.ts` (mirrored by the worker's `models.py`).
 - **The renderer only talks to `window.photocull`** and the worker's `/files`
   URLs, nothing else.
-- **Cross-platform.** macOS builds ship today and a Windows build is planned.
+- **Cross-platform.** macOS and Windows (x64) builds ship today.
   Don't break either one's paths or the packaged worker (`sidecar.ts`).
 - **Heavy work belongs in the worker** (decode, scoring, ML), not the renderer.
 - **Never commit photos**, personal library paths, API keys, or anything from
@@ -121,7 +121,7 @@ Comment on the issue before starting, so two people don't build the same thing.
    assumptions you hit, and document the steps. (Packaging a Linux build is a
    separate, later step.) *Skills:* Linux, Node, Python.
 
-Bigger items that need a design conversation first: Windows build
+Bigger items that need a design conversation first: a signed Windows installer
 ([#4](https://github.com/ossger/PhotoCull/issues/4)), optional cloud vision
 scoring ([#5](https://github.com/ossger/PhotoCull/issues/5)), CLIP smart scenes
 ([#6](https://github.com/ossger/PhotoCull/issues/6)), post-cull pipeline

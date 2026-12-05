@@ -16,7 +16,7 @@ which also lists good first issues.
 
 ## Next
 
-- **Windows x64 build** with a signed installer
+- **Signed Windows installer**: the x64 build ships unsigned since 0.4.2
   ([#4](https://github.com/ossger/PhotoCull/issues/4)).
 - **Optional cloud vision scoring**: off by default. Any API key lives in the
   OS keychain, never in a file

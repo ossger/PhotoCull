@@ -4,6 +4,9 @@ All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …
 
 ## 0.4.2 — 2026-12-05
 
+- **New: Windows (x64) installer, first release.** Built by GitHub Actions.
+  It is not code-signed yet, so Windows SmartScreen warns on first run: click
+  "More info", then "Run anyway".
 - **Fixed: crops, picks and ratings didn't reach Lightroom or Camera Raw.**
   - Sidecars were named `IMG_0001.CR3.xmp`, a name Adobe never reads. They are now
     `IMG_0001.xmp`.
