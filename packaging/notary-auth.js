@@ -32,13 +32,13 @@ const { execFileSync } = require("node:child_process");
 const DEFAULT_PROFILE = "photocull-notary";
 
 // notarytool stores a profile as a generic keychain item, in one of two
-// layouts depending on the Xcode version that wrote it: older releases use
-// service `com.apple.gke.notary.tool` with the profile name as the account;
-// current ones use the profile name as the service (account = the Apple ID).
-// A profile re-stored after an Apple agreement renewal (2026-12-05) came back
-// in the newer layout, and a probe that knew only the older one skipped
-// notarization silently. Probing without `-w` checks existence without
-// reading (or prompting for) the secret itself.
+// layouts depending on the Xcode version that wrote it: service
+// `com.apple.gke.notary.tool` with the profile name as the account, or the
+// profile name as the service (account = the Apple ID). The maintainer's
+// profile uses the second layout, so a probe that knew only the first missed
+// it and notarization was skipped silently unless
+// APPLE_NOTARY_KEYCHAIN_PROFILE was set (found 2026-12-05). Probing without
+// `-w` checks existence without reading (or prompting for) the secret itself.
 function keychainItemExists(args) {
   try {
     execFileSync("security", ["find-generic-password", ...args], { stdio: "ignore" });
