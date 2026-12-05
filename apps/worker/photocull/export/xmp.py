@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -187,9 +188,9 @@ def _read_existing(exiftool: Path, sidecars: list[Path]) -> dict[Path, _Existing
         rows = json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:
         rows = []
-    by_name = {str(r.get("SourceFile")): r for r in rows}
+    by_name = {_key(r.get("SourceFile", "")): r for r in rows}
     for p in present:
-        r = by_name.get(str(p), {})
+        r = by_name.get(_key(p), {})
         subj = r.get("HierarchicalSubject") or []
         if isinstance(subj, str):
             subj = [subj]
@@ -257,6 +258,14 @@ def _args_for(f: XmpFields, sidecar: Path, existing: _Existing | None) -> list[s
     return lines
 
 
+def _key(p: Path | str) -> str:
+    """Case-insensitive absolute key for matching exiftool's ``SourceFile`` back
+    to our Path: on Windows exiftool emits forward slashes and paths are
+    case-insensitive, so a plain ``str(path)`` never matches there (same helper
+    as focus_meta and organize)."""
+    return os.path.normcase(os.path.abspath(str(p)))
+
+
 def _read_back(exiftool: Path, paths: list[Path]) -> dict[str, dict]:
     if not paths:
         return {}
@@ -272,7 +281,7 @@ def _read_back(exiftool: Path, paths: list[Path]) -> dict[str, dict]:
         rows = json.loads(proc.stdout or "[]")
     except json.JSONDecodeError:
         return {}
-    return {str(r.get("SourceFile")): r for r in rows}
+    return {_key(r.get("SourceFile", "")): r for r in rows}
 
 
 def _matches(f: XmpFields, row: dict | None) -> bool:
@@ -355,7 +364,7 @@ def write_sidecars(fields: list[XmpFields]) -> ExportResult:
     written = 0
     failed = len(skipped)
     for f, sc in targets:
-        if _matches(f, back.get(str(sc))):
+        if _matches(f, back.get(_key(sc))):
             sidecars.append(sc)
             written += 1
         else:
