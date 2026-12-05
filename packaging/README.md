@@ -8,7 +8,11 @@ Producing a double-clickable app (Windows `.exe` installer / macOS `.dmg`).
 > 13.0**, `mac.minimumSystemVersion` pinned to match. The older `v0.3.1` arm64
 > (2026-08-28) needs macOS 26. `v0.4.1` (the first public beta) is built the
 > same way for **both** arm64 and **x64 (Intel)**, each signed, notarized and
-> stapled, with a measured floor of 13.0 (2026-10-09). The `.dmg` itself is
+> stapled, with a measured floor of 13.0 (2026-10-09). `v0.4.2` moves the
+> mediapipe pin to 0.10.15 (0.10.14 left PyPI); its frozen worker measures
+> 13.0 on both architectures (2026-12-05). The **Windows** x64 installer is
+> built by GitHub Actions, unsigned (see "Windows: GitHub Actions build"
+> below). The `.dmg` itself is
 > not codesigned (`codesign -dv` says so, and `spctl -t install` on it reports
 > "no usable signature"); Gatekeeper accepts the notarized `.app` inside
 > (`spctl -t exec` → "Notarized Developer ID"), and `v0.4.0` shipped the same
@@ -76,6 +80,36 @@ npm run dist
 
 The installer/dmg lands in `apps/shell/release/`.
 
+## Windows: GitHub Actions build
+
+The Windows installer is built on a GitHub-hosted Windows runner by
+`.github/workflows/windows-release.yml`, on every pushed `v*` tag and on
+demand (Actions → "Windows release build" → Run workflow). It:
+
+1. sets up Node 24 and Python 3.12, creates `.venv` at the repo root, and
+   installs the worker with the `raw`, `ml` and `dev` extras plus PyInstaller
+   at exact pins (listed in the workflow; Windows has no minimum-OS floor, so
+   they track the versions the tests run against, not the macOS pins);
+2. checks that a tag matches the version in `apps/shell/package.json`;
+3. runs the worker tests (skippable on a manual run);
+4. freezes the worker with `packaging/build-worker.ps1`, which stages a
+   bundled exiftool, and fails if exiftool did not make it in;
+5. smoke-tests the frozen worker with `packaging/smoke-worker.ps1`: start it
+   as the shell does, read the `{port, token}` handshake, require `/health`
+   to report the expected version, and require the token to open a guarded
+   route that refuses requests without it;
+6. builds the shell and packages the NSIS installer with
+   `npx electron-builder --win --x64 --publish never`, then runs the same
+   smoke test against the worker inside `release/win-unpacked/`;
+7. uploads `PhotoCull-<version>-Windows-x64.exe` and its `.sha256` as a
+   workflow artifact (kept 30 days).
+
+The installer is **not code-signed** yet, so Windows SmartScreen warns on
+first run ("More info" → "Run anyway"). The workflow holds no secrets and
+publishes nothing: a maintainer attaches the artifact to the release on
+`ossger/photocull-releases` next to the macOS builds. `build-worker.ps1` and
+`smoke-worker.ps1` run the same way on a local Windows machine.
+
 ## macOS: which architecture, and the minimum-OS trap
 
 Two separate macOS artifacts ship: `-macOS-arm64` (Apple Silicon) and
@@ -103,7 +137,7 @@ arch -x86_64 ./python/bin/python3.12 -m venv venv-x64
 #    The pins are minimum-OS floors, explained below.
 arch -x86_64 venv-x64/bin/python -m pip install \
     --only-binary=rawpy,mediapipe,onnxruntime,opencv-python-headless,opencv-contrib-python,numpy,pillow,scipy,jaxlib \
-    "mediapipe==0.10.14" "opencv-python-headless==4.9.0.80" "opencv-contrib-python==4.9.0.80" \
+    "mediapipe==0.10.15" "opencv-python-headless==4.9.0.80" "opencv-contrib-python==4.9.0.80" \
     "onnxruntime<1.20" "scipy<1.14" "numpy<2" "rawpy>=0.20" \
     fastapi "uvicorn[standard]" pydantic Pillow piexif imagehash pyinstaller
 arch -x86_64 venv-x64/bin/python -m pip install --no-deps -e apps/worker
@@ -162,7 +196,7 @@ With the pins above, the Intel floor is **macOS 13.0 Ventura**, set by:
 
 | Package | Floor | Note |
 |---|---|---|
-| `mediapipe` 0.10.14 | **13.0** | the binding constraint; 0.10.13 is identical, 0.10.18+ is 14.6 |
+| `mediapipe` 0.10.15 | **13.0** | the binding constraint; 0.10.13/0.10.14 were identical but are gone from PyPI; 0.10.18+ is 14.6; 0.10.30+ has no Intel wheel |
 | `opencv` 4.9.0.80 | 12.0 | 4.11 is 13.0 |
 | `onnxruntime` 1.19.2 | 11.0 | 1.20+ jumps to 13.3 |
 | `scipy` 1.13.1 | ≤12.0 | 1.17 is 14.0 |

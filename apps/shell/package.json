@@ -1,6 +1,6 @@
 {
   "name": "@photocull/shell",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Electron + React shell for PhotoCull",
   "main": "dist-electron/main.js",
@@ -71,7 +71,15 @@
     "afterSign": "../../packaging/notarize.js",
     "afterAllArtifactBuild": "../../packaging/notarize-dmg.js",
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "../../packaging/icon.png",
       "artifactName": "${productName}-${version}-Windows-${arch}.${ext}"
     }
   }

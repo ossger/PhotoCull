@@ -2,7 +2,7 @@
 
 All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …).
 
-## Unreleased
+## 0.4.2 — 2026-12-05
 
 - **Fixed: crops, picks and ratings didn't reach Lightroom or Camera Raw.**
   - Sidecars were named `IMG_0001.CR3.xmp`, a name Adobe never reads. They are now
@@ -22,6 +22,9 @@ All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …
   file. Only the metadata block is rewritten: the image data is unchanged, and a
   test checks the pixel hash before and after. A JPEG next to its raw is still
   left alone, as Lightroom treats it as the raw's sidecar.
+- **Build: macOS face scoring now ships mediapipe 0.10.15.** 0.10.14, the
+  previous pin, is no longer on PyPI. 0.10.15 keeps the macOS 13.0 (Ventura)
+  floor on both Apple Silicon and Intel.
 
 ## 0.4.1 — 2026-10-09 (first public beta)
 

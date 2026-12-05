@@ -7,6 +7,9 @@
 #   ./packaging/build-worker.ps1
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 renders a progress bar per downloaded chunk, which
+# slows Invoke-WebRequest by an order of magnitude. Harmless on pwsh 7 / CI.
+$ProgressPreference = "SilentlyContinue"
 $repo = Split-Path -Parent $PSScriptRoot
 $worker = Join-Path $repo "apps/worker"
 $dist = Join-Path $worker "dist-bin"
@@ -17,8 +20,14 @@ $vendor = Join-Path $worker "vendor/exiftool"
 # (see photocull/models.py::_download_exiftool_windows), so bundling here is a
 # convenience — it makes the packaged app self-contained offline too — not a
 # hard requirement the way it is on macOS.
+# exiftool.org hosts only the current release; pinned older ones move to
+# SourceForge (the same source build-worker.sh uses), so try that first and
+# exiftool.org second. Both serve the identical zip.
 $EXIFTOOL_VERSION = "13.59"
-$EXIFTOOL_WIN_URL = "https://exiftool.org/exiftool-$EXIFTOOL_VERSION`_64.zip"
+$EXIFTOOL_WIN_URLS = @(
+    "https://sourceforge.net/projects/exiftool/files/exiftool-$EXIFTOOL_VERSION`_64.zip/download",
+    "https://exiftool.org/exiftool-$EXIFTOOL_VERSION`_64.zip"
+)
 
 function Stage-Exiftool {
     if (Test-Path (Join-Path $vendor "exiftool.exe")) {
@@ -33,10 +42,18 @@ function Stage-Exiftool {
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         $zipPath = Join-Path $tmp "exiftool.zip"
-        try {
-            Invoke-WebRequest -Uri $EXIFTOOL_WIN_URL -OutFile $zipPath -TimeoutSec 120
-        } catch {
-            Write-Warning "exiftool download failed ($_); packaged app will fall back to first-run download."
+        $downloaded = $false
+        foreach ($url in $EXIFTOOL_WIN_URLS) {
+            try {
+                Invoke-WebRequest -Uri $url -OutFile $zipPath -TimeoutSec 120 -UserAgent "PhotoCull-build"
+                $downloaded = $true
+                break
+            } catch {
+                Write-Warning "exiftool download from $url failed ($_)"
+            }
+        }
+        if (-not $downloaded) {
+            Write-Warning "exiftool download failed everywhere; packaged app will fall back to first-run download."
             Remove-Item -Recurse -Force $vendor -ErrorAction SilentlyContinue
             return
         }
@@ -93,6 +110,10 @@ $pyinstallerArgs += (Join-Path $worker "entry.py")
 Push-Location $worker
 try {
     pyinstaller @pyinstallerArgs
+    # A native command's non-zero exit doesn't trip $ErrorActionPreference, so
+    # without this a failed freeze would look like success (and CI would go on
+    # to package a missing or half-built worker).
+    if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed with exit code $LASTEXITCODE" }
 } finally {
     Pop-Location
 }

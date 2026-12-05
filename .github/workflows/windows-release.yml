@@ -1,0 +1,169 @@
+# Build the Windows (x64) installer: freeze the Python worker with
+# PyInstaller, smoke-test it, package it with electron-builder (NSIS), and
+# upload the installer plus its SHA-256 as a workflow artifact.
+#
+# No secrets, no code signing (the installer is unsigned for now), and no
+# publishing: a maintainer downloads the artifact and attaches it to the
+# release on ossger/photocull-releases by hand, next to the macOS builds.
+# See packaging/README.md, "Windows: GitHub Actions build".
+
+name: Windows release build
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Run the worker test suite before freezing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # Unsigned build: stop electron-builder looking for a certificate.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          # Same minor as the macOS recipe (python-build-standalone 3.12).
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/worker/pyproject.toml
+
+      - name: Read version (and check it matches the tag)
+        id: version
+        run: |
+          $v = node -p "require('./apps/shell/package.json').version"
+          if ($LASTEXITCODE -ne 0 -or -not $v) { throw "could not read the version" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "PhotoCull $v"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "tag $($env:GITHUB_REF_NAME) does not match package version v$v (bump all four places first)"
+          }
+
+      - name: Create the worker venv
+        # .venv at the repo root, where sidecar.ts and the docs expect it.
+        # Putting its Scripts dir on PATH makes `python`/`pyinstaller` resolve
+        # to the venv in every later step, as an activated venv would.
+        run: |
+          python -m venv .venv
+          "$env:GITHUB_WORKSPACE\.venv\Scripts" >> $env:GITHUB_PATH
+          "VIRTUAL_ENV=$env:GITHUB_WORKSPACE\.venv" >> $env:GITHUB_ENV
+
+      - name: Install the worker (raw + ml + dev extras) and PyInstaller
+        # Exact pins for a reproducible freeze. These are the versions the
+        # test suite runs against in development. mediapipe 0.10.14 (the
+        # macOS pin) is no longer on PyPI, and Windows has no minimum-OS
+        # constraint to hold it down; the two OpenCV wheels share one cv2
+        # module, so they must be the same version.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install `
+            -e "apps/worker[raw,ml,dev]" `
+            "pyinstaller==6.22.3" `
+            "mediapipe==0.10.35" `
+            "numpy==2.5.3" `
+            "opencv-python-headless==5.0.0.93" `
+            "opencv-contrib-python==5.0.0.93" `
+            "onnxruntime==1.30.0" `
+            "rawpy==0.27.1"
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+          python -m pip freeze
+
+      - name: Worker tests
+        if: github.event_name != 'workflow_dispatch' || inputs.run_tests
+        working-directory: apps/worker
+        run: |
+          python -m pytest -q
+          if ($LASTEXITCODE -ne 0) { throw "worker tests failed" }
+
+      - name: Install JS dependencies
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+
+      - name: Freeze the worker (stages exiftool)
+        run: ./packaging/build-worker.ps1
+
+      - name: Check exiftool is bundled
+        run: |
+          $exif = "apps/worker/dist-bin/photocull-worker/_internal/exiftool/exiftool.exe"
+          if (-not (Test-Path $exif)) { throw "exiftool missing from the frozen worker ($exif)" }
+          Write-Host "bundled: $exif"
+
+      - name: Smoke-test the frozen worker
+        run: >-
+          ./packaging/smoke-worker.ps1
+          -Exe apps/worker/dist-bin/photocull-worker/photocull-worker.exe
+          -ExpectVersion "${{ steps.version.outputs.version }}"
+
+      - name: Build the shell
+        run: |
+          npm --workspace apps/shell run build
+          if ($LASTEXITCODE -ne 0) { throw "shell build failed" }
+
+      - name: Package the NSIS installer
+        # electron-builder is called directly: `npm run dist -- --win` would
+        # have npm swallow the arguments (packaging/README.md).
+        working-directory: apps/shell
+        run: |
+          npx electron-builder --win --x64 --publish never
+          if ($LASTEXITCODE -ne 0) { throw "electron-builder failed" }
+
+      - name: Smoke-test the worker inside the packaged app
+        run: >-
+          ./packaging/smoke-worker.ps1
+          -Exe apps/shell/release/win-unpacked/resources/worker/photocull-worker.exe
+          -ExpectVersion "${{ steps.version.outputs.version }}"
+
+      - name: Checksum the installer
+        id: installer
+        run: |
+          $name = "PhotoCull-${{ steps.version.outputs.version }}-Windows-x64.exe"
+          $exe = Join-Path "apps/shell/release" $name
+          if (-not (Test-Path $exe)) {
+            Get-ChildItem apps/shell/release | Format-Table Name, Length
+            throw "expected installer $exe was not produced"
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          "$hash  $name" | Out-File -FilePath "$exe.sha256" -Encoding ascii -NoNewline
+          $size = (Get-Item $exe).Length
+          Write-Host "$name  $size bytes  sha256 $hash"
+          "name=$name" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: PhotoCull-${{ steps.version.outputs.version }}-Windows-x64
+          path: |
+            apps/shell/release/${{ steps.installer.outputs.name }}
+            apps/shell/release/${{ steps.installer.outputs.name }}.sha256
+          if-no-files-found: error
+          retention-days: 30
