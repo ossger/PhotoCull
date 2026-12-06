@@ -278,7 +278,7 @@ Four hooks run automatically:
 easy to miss one. Read the rejection with:
 
 ```bash
-xcrun notarytool log <submission-id> --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD"
+xcrun notarytool log <submission-id> --keychain-profile photocull-notary
 ```
 
 It names the exact unsigned path; the fix is almost always in
