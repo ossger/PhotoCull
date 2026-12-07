@@ -2,6 +2,14 @@
 
 All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …).
 
+## Unreleased
+
+- **Testing: Windows install checks.** CI now silent-installs the Windows
+  installer, waits for a healthy worker and checks that a second launch hands
+  off to the first (`packaging/install-smoke.ps1`); `packaging/collect-diag.ps1`
+  gathers the worker logs and Defender state from a real PC for bug reports.
+  No change to the app.
+
 ## 0.4.3 — 2026-12-07
 
 - **Fixed: a slow first launch on Windows could stop the image worker.** The

@@ -102,14 +102,41 @@ demand (Actions → "Windows release build" → Run workflow). It:
 6. builds the shell and packages the NSIS installer with
    `npx electron-builder --win --x64 --publish never`, then runs the same
    smoke test against the worker inside `release/win-unpacked/`;
-7. uploads `PhotoCull-<version>-Windows-x64.exe` and its `.sha256` as a
-   workflow artifact (kept 30 days).
+7. tries to turn Windows Defender real-time scanning back on (the runner image
+   ships with it off; best effort, status recorded either way), then runs
+   `packaging/install-smoke.ps1` (see "Testing the installed app" below);
+8. uploads `PhotoCull-<version>-Windows-x64.exe` and its `.sha256` as a
+   workflow artifact (kept 30 days; uploaded even if the install smoke test
+   fails), plus the install-smoke logs as a second artifact (14 days).
 
 The installer is **not code-signed** yet, so Windows SmartScreen warns on
 first run ("More info" → "Run anyway"). The workflow holds no secrets and
 publishes nothing: a maintainer attaches the artifact to the release on
 `ossger/photocull-releases` next to the macOS builds. `build-worker.ps1` and
 `smoke-worker.ps1` run the same way on a local Windows machine.
+
+### Testing the installed app (Windows)
+
+`smoke-worker.ps1` tests the frozen worker alone. Two more scripts test what
+a user meets after installing:
+
+- **`install-smoke.ps1 -Installer <exe> [-ExpectVersion x.y.z]`** (CI, or a
+  test PC): silent-installs (`/S --force-run`; if that starts nothing, it
+  launches the installed exe itself), waits for `worker.log` to show the worker
+  handshake within the app's own start budget (2 attempts x (120 s + 30 s
+  health)), requires `/health` to report the version, then launches the exe a
+  second time and requires it to exit, leaving one worker, the log untouched
+  and `/health` still answering. On failure it prints the log. It replaces
+  `worker.log` and leaves PhotoCull installed, so use a test PC.
+- **`collect-diag.ps1 -Dest user@host:path/`**: for a real PC where a first
+  launch was slow or failed. Zips the worker logs (current and previous),
+  the PhotoCull and Windows versions, `Get-MpComputerStatus` and the last 50
+  Defender operational events, then `scp`s the zip to `-Dest` (nothing is
+  hardcoded; if the copy fails the zip is kept and its path printed). The
+  Defender events may need an elevated prompt. The logs name folders you
+  opened, so send the zip only to someone you trust.
+
+Both run on PowerShell 7 or Windows PowerShell 5.1.
 
 ## macOS: which architecture, and the minimum-OS trap
 

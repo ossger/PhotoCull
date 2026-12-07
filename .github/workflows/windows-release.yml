@@ -158,7 +158,56 @@ jobs:
           Write-Host "$name  $size bytes  sha256 $hash"
           "name=$name" >> $env:GITHUB_OUTPUT
 
+      - name: Try to re-enable Defender real-time scanning (best effort)
+        # GitHub's Windows images ship with Defender real-time monitoring off
+        # and the drives excluded, which hides the slow first launch a real PC
+        # sees. Turn it back on if the runner allows it (Tamper Protection or
+        # policy may refuse); the status before and after is kept either way,
+        # so the logs say which kind of run this was.
+        continue-on-error: true
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "photocull-install-smoke"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $log = Join-Path $dir "defender.txt"
+          function Snap([string]$label) {
+            "== $label ==" | Tee-Object -FilePath $log -Append
+            try {
+              Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AntivirusEnabled, AMServiceEnabled, IsTamperProtected |
+                Out-String | Tee-Object -FilePath $log -Append
+              "ExclusionPath: $((Get-MpPreference).ExclusionPath -join ', ')" | Tee-Object -FilePath $log -Append
+              "DisableRealtimeMonitoring: $((Get-MpPreference).DisableRealtimeMonitoring)" | Tee-Object -FilePath $log -Append
+            } catch { "status unavailable: $_" | Tee-Object -FilePath $log -Append }
+          }
+          Snap "before"
+          try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; "Set-MpPreference ok" | Tee-Object -FilePath $log -Append }
+          catch { "Set-MpPreference failed: $_" | Tee-Object -FilePath $log -Append }
+          try { Remove-MpPreference -ExclusionPath 'C:\','D:\' -ErrorAction Stop; "Remove-MpPreference ok" | Tee-Object -FilePath $log -Append }
+          catch { "Remove-MpPreference failed: $_" | Tee-Object -FilePath $log -Append }
+          Snap "after"
+
+      - name: Install and launch smoke test
+        # Silent-installs the NSIS installer, waits for a healthy worker in
+        # worker.log, then checks a second launch hands off to the first
+        # (packaging/install-smoke.ps1). Prints worker.log on failure.
+        run: >-
+          ./packaging/install-smoke.ps1
+          -Installer "apps/shell/release/${{ steps.installer.outputs.name }}"
+          -ExpectVersion "${{ steps.version.outputs.version }}"
+          -OutDir "$env:RUNNER_TEMP/photocull-install-smoke"
+
+      - name: Upload the install-smoke logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: PhotoCull-${{ steps.version.outputs.version }}-install-smoke-logs
+          path: ${{ runner.temp }}/photocull-install-smoke
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload the installer
+        # Still uploaded when the install smoke test fails, so the failing
+        # build can be downloaded and examined.
+        if: ${{ !cancelled() && steps.installer.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: PhotoCull-${{ steps.version.outputs.version }}-Windows-x64
