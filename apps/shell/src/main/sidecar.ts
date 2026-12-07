@@ -8,31 +8,65 @@ import { spawn, ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { app } from "electron";
+import {
+  HandshakeReader,
+  withTimeout,
+  type SidecarHandshake,
+} from "./workerStartup";
 
-export interface SidecarHandshake {
-  port: number;
-  token: string;
-}
+export type { SidecarHandshake };
+
+/** Receives every worker output line and lifecycle event (the log file). */
+export type SidecarLog = (line: string) => void;
 
 export class Sidecar {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private handshake: SidecarHandshake | null = null;
 
-  async start(): Promise<SidecarHandshake> {
+  constructor(private readonly log: SidecarLog = () => {}) {}
+
+  /**
+   * One start attempt: spawn the worker and wait up to `handshakeTimeoutMs`
+   * for its handshake line. On failure the process is killed, so the caller
+   * can simply try again (main.ts retries once).
+   */
+  async start(handshakeTimeoutMs: number): Promise<SidecarHandshake> {
+    this.stop();
     const { cmd, args, cwd } = this.resolveCommand();
-    this.proc = spawn(cmd, args, {
+    this.log(`starting worker: ${cmd}`);
+    const startedAt = Date.now();
+    const proc = spawn(cmd, args, {
       cwd,
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
       windowsHide: true,
     });
+    this.proc = proc;
 
-    this.proc.stderr.on("data", (b) => process.stderr.write(`[worker] ${b}`));
-    this.proc.on("exit", (code, sig) => {
+    proc.stderr.on("data", (b: Buffer) => {
+      process.stderr.write(`[worker] ${b}`);
+      this.logChunk(b);
+    });
+    proc.on("exit", (code, sig) => {
       console.error(`[worker] exited code=${code} signal=${sig}`);
-      this.proc = null;
+      this.log(`worker exited code=${code} signal=${sig}`);
+      if (this.proc === proc) {
+        this.proc = null;
+        this.handshake = null;
+      }
     });
 
-    this.handshake = await this.readHandshake();
+    try {
+      this.handshake = await withTimeout(
+        this.readHandshake(proc),
+        handshakeTimeoutMs,
+        `no handshake from the worker within ${Math.round(handshakeTimeoutMs / 1000)} s`,
+      );
+    } catch (err) {
+      this.log(`worker start failed after ${Date.now() - startedAt} ms: ${err}`);
+      this.stop();
+      throw err;
+    }
+    this.log(`worker handshake after ${Date.now() - startedAt} ms (port ${this.handshake.port})`);
     return this.handshake;
   }
 
@@ -48,37 +82,44 @@ export class Sidecar {
     return this.handshake;
   }
 
-  // The sidecar prints exactly one JSON line on stdout once bound.
-  private readHandshake(): Promise<SidecarHandshake> {
+  private logChunk(b: Buffer): void {
+    for (const line of b.toString("utf8").split(/\r?\n/)) {
+      if (line.trim()) this.log(`[worker] ${line}`);
+    }
+  }
+
+  // The sidecar prints one JSON line {port, token} on stdout once bound.
+  private readHandshake(proc: ChildProcessWithoutNullStreams): Promise<SidecarHandshake> {
     return new Promise((resolve, reject) => {
-      if (!this.proc) {
-        reject(new Error("sidecar not started"));
-        return;
-      }
-      let buf = "";
+      const reader = new HandshakeReader();
+      let settled = false;
       const onData = (chunk: Buffer) => {
-        buf += chunk.toString("utf8");
-        const newlineIdx = buf.indexOf("\n");
-        if (newlineIdx >= 0) {
-          const line = buf.slice(0, newlineIdx).trim();
-          try {
-            const parsed = JSON.parse(line) as SidecarHandshake;
-            this.proc?.stdout.off("data", onData);
-            // Send the rest of stdout to console
-            this.proc?.stdout.on("data", (b) =>
-              process.stdout.write(`[worker] ${b}`),
-            );
-            resolve(parsed);
-          } catch (err) {
-            reject(new Error(`bad handshake line: ${line} (${err})`));
-          }
+        const hs = reader.feed(chunk.toString("utf8"));
+        for (const line of reader.skipped.splice(0)) {
+          this.log(`[worker stdout before handshake] ${line}`);
         }
+        if (!hs) return;
+        settled = true;
+        proc.stdout.off("data", onData);
+        if (reader.rest) process.stdout.write(`[worker] ${reader.rest}`);
+        // Send the rest of stdout to the console and the log.
+        proc.stdout.on("data", (b: Buffer) => {
+          process.stdout.write(`[worker] ${b}`);
+          this.logChunk(b);
+        });
+        resolve(hs);
       };
-      this.proc.stdout.on("data", onData);
-      this.proc.on("error", reject);
-      this.proc.on("exit", (code) => {
-        if (!this.handshake) {
-          reject(new Error(`sidecar exited before handshake (code ${code})`));
+      proc.stdout.on("data", onData);
+      proc.on("error", (err) => {
+        if (!settled) {
+          settled = true;
+          reject(new Error(`could not launch the worker: ${err.message}`));
+        }
+      });
+      proc.on("exit", (code, sig) => {
+        if (!settled) {
+          settled = true;
+          reject(new Error(`the worker exited before it was ready (code ${code}, signal ${sig})`));
         }
       });
     });

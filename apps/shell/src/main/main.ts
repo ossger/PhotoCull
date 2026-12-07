@@ -14,6 +14,7 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import { Sidecar } from "./sidecar";
+import { retry, startupFailureMessage } from "./workerStartup";
 
 interface MenuTemplateItem {
   id?: string;
@@ -25,7 +26,56 @@ interface MenuTemplateItem {
   submenu?: MenuTemplateItem[];
 }
 
-const sidecar = new Sidecar();
+// ----- worker log -----
+//
+// The worker's stderr and its start/exit events go to a log file, so a tester
+// on a packaged build (no console) has something to send. One file per launch;
+// the previous launch's is kept as worker.prev.log.
+//   Windows: %APPDATA%\@photocull\shell\logs\worker.log
+//   macOS:   ~/Library/Logs/@photocull/shell/worker.log
+let workerLogPath: string | null = null;
+let workerLog: fs.WriteStream | null = null;
+
+function openWorkerLog(): void {
+  try {
+    app.setAppLogsPath();
+    const dir = app.getPath("logs");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "worker.log");
+    if (fs.existsSync(file)) fs.renameSync(file, path.join(dir, "worker.prev.log"));
+    workerLog = fs.createWriteStream(file, { flags: "w" });
+    workerLog.on("error", () => {
+      workerLog = null;
+    });
+    workerLogPath = file;
+    logLine(
+      `PhotoCull ${app.getVersion()} ${process.platform}-${process.arch} ` +
+        `packaged=${app.isPackaged}`,
+    );
+  } catch (err) {
+    console.warn("Could not open the worker log:", err);
+  }
+}
+
+function logLine(line: string): void {
+  workerLog?.write(`${new Date().toISOString()} ${line}\n`);
+}
+
+const sidecar = new Sidecar(logLine);
+
+// Two copies would each start a worker (doubling a slow first start) and could
+// open the same shoot database. A second launch just focuses the first window.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
 let mainWindow: BrowserWindow | null = null;
 // The torn-off filmstrip (null while docked). See "filmstrip pop-out" below.
 let filmstripWindow: BrowserWindow | null = null;
@@ -246,8 +296,14 @@ async function workerFetch<T>(pathname: string, init?: RequestInit): Promise<T> 
 function registerIpc(): void {
   ipcMain.handle("pickFolder", async (_e, title?: string, defaultPath?: string) => {
     if (!mainWindow) return null;
+    // Windows' folder picker lists folders only, never the photos inside, so
+    // say so in its title; otherwise a folder of CR2s looks empty.
+    const base = title ?? "Open shoot folder";
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: title ?? "Open shoot folder",
+      title:
+        process.platform === "win32"
+          ? `${base}: choose the folder (its photos aren't listed here)`
+          : base,
       defaultPath,
       properties: ["openDirectory"],
     });
@@ -571,19 +627,59 @@ function buildAppMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+// Worker start budget. A frozen worker normally hands over in a few seconds;
+// the first launch of a fresh, unsigned Windows install can take far longer
+// while antivirus scans it (the CI smoke test allows 180 s). Each attempt is
+// bounded so a hung worker can't leave the app with no window forever.
+const WORKER_START_ATTEMPTS = 2;
+const WORKER_HANDSHAKE_TIMEOUT_MS = 120_000;
+const WORKER_RETRY_DELAY_MS = 1_500;
+
+async function startWorker(): Promise<void> {
+  await retry(
+    async (n) => {
+      if (n > 1) logLine(`retrying the worker start (attempt ${n} of ${WORKER_START_ATTEMPTS})`);
+      await sidecar.start(WORKER_HANDSHAKE_TIMEOUT_MS);
+      await waitForHealth();
+    },
+    {
+      attempts: WORKER_START_ATTEMPTS,
+      delayMs: WORKER_RETRY_DELAY_MS,
+      onFailure: (n, err) => {
+        console.error(`Worker start attempt ${n} failed:`, err);
+        logLine(`attempt ${n} failed: ${err instanceof Error ? err.message : String(err)}`);
+        sidecar.stop();
+      },
+    },
+  );
+}
+
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
+  openWorkerLog();
   app.setAboutPanelOptions({ applicationVersion: `${app.getVersion()} (beta)` });
   registerIpc();
   buildAppMenu();
   try {
-    await sidecar.start();
-    await waitForHealth();
+    await startWorker();
   } catch (err) {
     console.error("Failed to start sidecar:", err);
-    dialog.showErrorBox(
-      "PhotoCull",
-      `Failed to start image worker.\n\n${err instanceof Error ? err.message : String(err)}`,
-    );
+    const { response } = await dialog.showMessageBox({
+      type: "error",
+      title: "PhotoCull",
+      message: "PhotoCull couldn't start its image worker",
+      detail: startupFailureMessage(err, {
+        attempts: WORKER_START_ATTEMPTS,
+        logPath: workerLogPath,
+        platform: process.platform,
+      }),
+      buttons: workerLogPath ? ["Quit", "Show Log File"] : ["Quit"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response === 1 && workerLogPath) shell.showItemInFolder(workerLogPath);
+    workerLog?.end();
     app.quit();
     return;
   }
@@ -601,14 +697,20 @@ app.on("activate", () => {
 
 app.on("before-quit", () => sidecar.stop());
 
-async function waitForHealth(maxAttempts = 50, delayMs = 100): Promise<void> {
-  for (let i = 0; i < maxAttempts; i++) {
+// The handshake is printed once the socket is bound, so /health normally
+// answers at once; the 30 s budget only covers a machine under heavy load.
+async function waitForHealth(budgetMs = 30_000, delayMs = 250): Promise<void> {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
     try {
-      await workerFetch<{ status: string }>("/health");
+      await workerFetch<{ status: string }>("/health", { signal: AbortSignal.timeout(2_000) });
       return;
     } catch {
+      if (!sidecar.info) throw new Error("the worker exited before it answered /health");
+      if (Date.now() >= deadline) {
+        throw new Error(`the worker started but did not answer /health within ${budgetMs / 1000} s`);
+      }
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
-  throw new Error("sidecar health check timed out");
 }

@@ -9,6 +9,7 @@
     "build": "tsc -b && vite build && tsc -p tsconfig.main.json",
     "preview": "vite preview",
     "lint": "eslint src --max-warnings=0",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
     "dist": "npm run build && electron-builder"
   },
   "dependencies": {

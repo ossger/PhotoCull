@@ -2,6 +2,22 @@
 
 All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …).
 
+## Unreleased
+
+- **Fixed: a slow first launch on Windows could stop the image worker.** The
+  installer opens PhotoCull while Windows security is still scanning the new
+  files, so that first worker start could fail. PhotoCull now allows the
+  worker up to 2 minutes to start (before, a stuck start waited forever with
+  no window) and 30 seconds to answer (was 5), tries a second time before
+  giving up, and runs only one copy of itself; opening it again just brings
+  the open window forward.
+- **New: a worker log for bug reports.** Each launch writes `worker.log`
+  (Windows: `%APPDATA%\@photocull\shell\logs\`; macOS:
+  `~/Library/Logs/@photocull/shell/`), and the error dialog names the file and
+  offers to show it.
+- **Windows:** the Open Folder picker's title now says the photos inside a
+  folder aren't listed there (Windows shows folders only).
+
 ## 0.4.2 — 2026-12-05
 
 - **New: Windows (x64) installer, first release.** Built by GitHub Actions.

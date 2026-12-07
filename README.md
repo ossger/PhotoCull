@@ -117,7 +117,7 @@ run, so the first launch needs an internet connection.
 Try it: click **Open folder…** and pick a shoot (RAW such as CR3 / NEF / ARW / DNG,
 JPEG, and HEIC are ingested; about 200 photos index in well under a minute). Decisions
 persist to a per-shoot SQLite DB at `<folder>/.photocull/shoot.db` and survive restarts.
-Worker tests: `pytest apps/worker`.
+Worker tests: `pytest apps/worker`. Shell tests: `npm --workspace apps/shell test`.
 
 ## Releases
 

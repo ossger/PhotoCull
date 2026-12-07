@@ -88,6 +88,7 @@ npm run dev                       # Electron + Vite; main spawns the sidecar
 
 npm run worker:dev                # run the worker standalone (debugging)
 npm --workspace apps/shell run lint   # eslint (zero-warnings gate); worker lint: ruff check
+npm --workspace apps/shell test       # shell unit tests (node --test, Node >= 22.18 for .ts)
 cd apps/worker && pytest          # worker tests (test_ingest, test_phase2, test_xmp, …)
 cd apps/worker && pytest tests/test_xmp.py::test_name   # a single test
 npm run build / npm run dist      # build / package
