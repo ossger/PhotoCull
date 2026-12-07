@@ -32,7 +32,7 @@ interface MenuTemplateItem {
 // on a packaged build (no console) has something to send. One file per launch;
 // the previous launch's is kept as worker.prev.log.
 //   Windows: %APPDATA%\@photocull\shell\logs\worker.log
-//   macOS:   ~/Library/Logs/@photocull/shell/worker.log
+//   macOS:   ~/Library/Logs/PhotoCull/worker.log (packaged build)
 let workerLogPath: string | null = null;
 let workerLog: fs.WriteStream | null = null;
 

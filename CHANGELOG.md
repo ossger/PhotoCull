@@ -13,7 +13,7 @@ All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …
   the open window forward.
 - **New: a worker log for bug reports.** Each launch writes `worker.log`
   (Windows: `%APPDATA%\@photocull\shell\logs\`; macOS:
-  `~/Library/Logs/@photocull/shell/`), and the error dialog names the file and
+  `~/Library/Logs/PhotoCull/`), and the error dialog names the file and
   offers to show it.
 - **Windows:** the Open Folder picker's title now says the photos inside a
   folder aren't listed there (Windows shows folders only).

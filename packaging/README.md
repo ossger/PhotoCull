@@ -10,7 +10,8 @@ Producing a double-clickable app (Windows `.exe` installer / macOS `.dmg`).
 > same way for **both** arm64 and **x64 (Intel)**, each signed, notarized and
 > stapled, with a measured floor of 13.0 (2026-10-09). `v0.4.2` moves the
 > mediapipe pin to 0.10.15 (0.10.14 left PyPI); its frozen worker measures
-> 13.0 on both architectures (2026-12-05). The **Windows** x64 installer is
+> 13.0 on both architectures (2026-12-05). `v0.4.3` keeps the same pins; both
+> notarized apps measure 13.0 (2026-12-07). The **Windows** x64 installer is
 > built by GitHub Actions, unsigned (see "Windows: GitHub Actions build"
 > below). The `.dmg` itself is
 > not codesigned (`codesign -dv` says so, and `spctl -t install` on it reports
