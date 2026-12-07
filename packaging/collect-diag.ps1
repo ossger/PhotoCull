@@ -64,8 +64,16 @@ try {
     $os = Get-CimInstance Win32_OperatingSystem
     $info.Add("Windows: $($os.Caption) $($os.Version) build $($os.BuildNumber) $($os.OSArchitecture)")
 } catch { $info.Add("Windows: unavailable ($_)") }
-$exe = Join-Path $env:LOCALAPPDATA "Programs\PhotoCull\PhotoCull.exe"
-if (-not (Test-Path $exe)) { $exe = Join-Path $env:ProgramFiles "PhotoCull\PhotoCull.exe" }
+$exe = @(
+    (Join-Path $env:LOCALAPPDATA "Programs\@photocullshell\PhotoCull.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\PhotoCull\PhotoCull.exe"),
+    (Join-Path $env:ProgramFiles "PhotoCull\PhotoCull.exe")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $exe) {
+    $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Programs") -Filter "PhotoCull.exe" -Recurse -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $exe) { $exe = "(not found)" }
 if (Test-Path $exe) {
     $vi = (Get-Item $exe).VersionInfo
     $info.Add("PhotoCull exe: $exe")

@@ -129,9 +129,19 @@ try {
     }
     if ($inst.ExitCode -ne 0) { throw "the installer exited with code $($inst.ExitCode)" }
     if (-not (Test-Path $installedExe)) {
-        $alt = Join-Path $env:ProgramFiles "PhotoCull\PhotoCull.exe"
-        if (Test-Path $alt) { $installedExe = $alt }
-        else { throw "installed exe not found at $installedExe (or $alt)" }
+        # electron-builder names the per-user folder after the package name
+        # (@photocull/shell -> "@photocullshell"), not the product name.
+        $candidates = @(
+            (Join-Path $env:LOCALAPPDATA "Programs\@photocullshell\PhotoCull.exe"),
+            (Join-Path $env:ProgramFiles "PhotoCull\PhotoCull.exe")
+        )
+        $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $found) {
+            $found = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Programs") -Filter "PhotoCull.exe" -Recurse -ErrorAction SilentlyContinue |
+                Select-Object -First 1 -ExpandProperty FullName
+        }
+        if ($found) { $installedExe = $found }
+        else { throw "installed exe not found under $env:LOCALAPPDATA\Programs or $env:ProgramFiles" }
     }
     Write-Step "installed: $installedExe"
 
