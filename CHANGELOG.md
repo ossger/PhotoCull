@@ -2,7 +2,7 @@
 
 All notable changes to PhotoCull. Versions correspond to git tags (`v0.3.0`, …).
 
-## Unreleased
+## 0.4.3 — 2026-12-07
 
 - **Fixed: a slow first launch on Windows could stop the image worker.** The
   installer opens PhotoCull while Windows security is still scanning the new
